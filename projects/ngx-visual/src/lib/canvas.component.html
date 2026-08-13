@@ -1,0 +1,86 @@
+<div class="ngx-visual__viewport" [style.transform]="viewportTransform()">
+  <svg class="ngx-visual__edges">
+    <defs>
+      <marker
+        [attr.id]="markerId"
+        markerWidth="10"
+        markerHeight="10"
+        refX="8"
+        refY="4"
+        orient="auto"
+      >
+        <path class="ngx-visual__arrow" d="M0,0 L8,4 L0,8 Z" />
+      </marker>
+      <marker
+        [attr.id]="markerId + '-selected'"
+        markerWidth="10"
+        markerHeight="10"
+        refX="8"
+        refY="4"
+        orient="auto"
+      >
+        <path class="ngx-visual__arrow ngx-visual__arrow--selected" d="M0,0 L8,4 L0,8 Z" />
+      </marker>
+    </defs>
+    @for (ev of edgeViews(); track ev.edge.id) {
+      <g
+        class="ngx-visual__edge"
+        [class.ngx-visual__edge--selected]="ev.selected"
+        (pointerdown)="onEdgePointerDown(ev.edge, $event)"
+        (contextmenu)="onEdgeContextMenu(ev.edge, $event)"
+      >
+        <path class="ngx-visual__edge-hit" [attr.d]="ev.path" />
+        <path
+          class="ngx-visual__edge-line"
+          [attr.d]="ev.path"
+          [attr.marker-end]="
+            showArrows() ? 'url(#' + markerId + (ev.selected ? '-selected' : '') + ')' : null
+          "
+        />
+        @if (ev.edge.label) {
+          <text class="ngx-visual__edge-label" [attr.x]="ev.label.x" [attr.y]="ev.label.y - 6">
+            {{ ev.edge.label }}
+          </text>
+        }
+      </g>
+    }
+    @if (pendingPath(); as path) {
+      <path class="ngx-visual__edge-pending" [attr.d]="path" />
+    }
+  </svg>
+  <div class="ngx-visual__nodes">
+    @for (node of nodes(); track node.id) {
+      <ngx-visual-node [node]="node" />
+    }
+  </div>
+  @if (!readonly()) {
+    <svg class="ngx-visual__edges ngx-visual__overlay">
+      @for (ev of selectedEdgeViews(); track ev.edge.id) {
+        <circle
+          class="ngx-visual__edge-endpoint"
+          [attr.cx]="ev.source.x"
+          [attr.cy]="ev.source.y"
+          r="5"
+          (pointerdown)="startEdgeReconnect(ev.edge, 'source', $event)"
+        />
+        <circle
+          class="ngx-visual__edge-endpoint"
+          [attr.cx]="ev.target.x"
+          [attr.cy]="ev.target.y"
+          r="5"
+          (pointerdown)="startEdgeReconnect(ev.edge, 'target', $event)"
+        />
+      }
+    </svg>
+  }
+</div>
+@if (boxScreenRect(); as box) {
+  <div
+    class="ngx-visual__box"
+    [style.left.px]="box.x"
+    [style.top.px]="box.y"
+    [style.width.px]="box.width"
+    [style.height.px]="box.height"
+  ></div>
+}
+<ng-content />

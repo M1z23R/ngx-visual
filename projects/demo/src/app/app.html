@@ -1,0 +1,176 @@
+<header class="toolbar">
+  <div class="brand">ngx-visual <span class="brand-demo">demo</span></div>
+  <div class="toolbar-actions">
+    <button type="button" (click)="canvas().applyAutoLayout()">Auto layout</button>
+    <button type="button" (click)="canvas().fitView()">Fit view</button>
+    <label class="toggle">
+      <input type="checkbox" [checked]="snap()" (change)="snap.set(!snap())" />
+      Snap to grid
+    </label>
+    <label class="toggle">
+      <input type="checkbox" [checked]="locked()" (change)="locked.set(!locked())" />
+      Read-only
+    </label>
+    <span class="stats">{{ nodeCount() }} nodes · {{ edgeCount() }} edges</span>
+  </div>
+</header>
+
+<div class="workspace">
+  <aside class="palette">
+    <div class="palette-title">Nodes</div>
+    @for (item of palette; track item.type) {
+      <button type="button" class="palette-item" (click)="onPaletteClick(item)">
+        <span class="palette-icon">{{ item.icon }}</span>
+        <span class="palette-text">
+          <span class="palette-name">{{ item.name }}</span>
+          <span class="palette-sub">{{ item.subtitle }}</span>
+        </span>
+      </button>
+    }
+    <div class="palette-hint">
+      Click to add a node. Drag from a port and release on empty canvas for quick-add. Shift+drag
+      for box select. Ctrl+C/V, Ctrl+Z/Y, Delete all work.
+    </div>
+  </aside>
+
+  <div class="canvas-wrap">
+    <ngx-visual
+      [(nodes)]="nodes"
+      [(edges)]="edges"
+      [snapToGrid]="snap()"
+      [readonly]="locked()"
+      [gridSize]="20"
+      [connectionValidator]="noSelfLoops"
+      (connect)="onConnect($event)"
+      (connectionDrop)="onConnectionDrop($event)"
+      (nodeContextMenu)="onNodeContextMenu($event)"
+      (canvasContextMenu)="onCanvasContextMenu($event)"
+    >
+      <ng-template ngxNodeType="trigger" let-node>
+        <div class="node-card node-card--trigger">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="out" type="output" class="port port-out" />
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="condition" let-node>
+        <div class="node-card">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="in" type="input" class="port port-in" />
+          <ngx-port id="true" type="output" class="port port-true" />
+          <ngx-port id="false" type="output" class="port port-false" />
+          <span class="branch-label branch-label--true">T</span>
+          <span class="branch-label branch-label--false">F</span>
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="http" let-node>
+        <div class="node-card">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="in" type="input" class="port port-in" />
+          <ngx-port id="out" type="output" class="port port-out" />
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="code" let-node>
+        <div class="node-card">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="in" type="input" class="port port-in" />
+          <ngx-port id="out" type="output" class="port port-out" />
+          <ngx-port id="err" type="output" side="bottom" class="port port-bottom" />
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="alert" let-node>
+        <div class="node-card node-card--alert">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="in" type="input" side="top" class="port port-top" />
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="switch" let-node>
+        <div class="node-card node-card--switch">
+          <div class="switch-head">
+            <span class="node-icon">{{ iconFor(node.type) }}</span>
+            <span class="node-text">
+              <span class="node-name">{{ d(node).name }}</span>
+              <span class="node-sub">{{ d(node).subtitle }}</span>
+            </span>
+          </div>
+          @for (branch of branches(node); track branch) {
+            <div class="switch-branch">
+              <span>{{ branch }}</span>
+              <ngx-port [id]="branch" type="output" class="switch-port" />
+            </div>
+          }
+          <ngx-port id="in" type="input" class="port port-in" />
+        </div>
+      </ng-template>
+
+      <ng-template ngxNodeType="email" let-node>
+        <div class="node-card">
+          <span class="node-icon">{{ iconFor(node.type) }}</span>
+          <span class="node-text">
+            <span class="node-name">{{ d(node).name }}</span>
+            <span class="node-sub">{{ d(node).subtitle }}</span>
+          </span>
+          <ngx-port id="in" type="input" class="port port-in" />
+          <ngx-port id="out" type="output" class="port port-out" />
+        </div>
+      </ng-template>
+
+      <ngx-visual-minimap />
+      <ngx-visual-controls />
+    </ngx-visual>
+  </div>
+</div>
+
+@if (menu(); as m) {
+  <div class="menu-backdrop" (pointerdown)="menu.set(null)"></div>
+  <div class="menu" [style.left.px]="m.x" [style.top.px]="m.y">
+    @switch (m.kind) {
+      @case ('node') {
+        <button type="button" class="menu-item" (click)="duplicateNode()">Duplicate</button>
+        <button type="button" class="menu-item menu-item--danger" (click)="deleteNode()">
+          Delete
+        </button>
+      }
+      @case ('quick-add') {
+        <div class="menu-title">Add node</div>
+        @for (item of palette; track item.type) {
+          <button type="button" class="menu-item" (click)="onQuickAdd(item)">
+            {{ item.icon }} {{ item.name }}
+          </button>
+        }
+      }
+      @case ('canvas') {
+        <div class="menu-title">Add node</div>
+        @for (item of palette; track item.type) {
+          <button type="button" class="menu-item" (click)="onCanvasAdd(item)">
+            {{ item.icon }} {{ item.name }}
+          </button>
+        }
+      }
+    }
+  </div>
+}

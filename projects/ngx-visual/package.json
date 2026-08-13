@@ -1,0 +1,38 @@
+{
+  "name": "@m1z23r/ngx-visual",
+  "version": "0.0.1",
+  "description": "A signals-first Angular infinite canvas for node-based editors - draggable nodes, ports, bezier edges, minimap, undo/redo, copy/paste and auto-layout",
+  "license": "MIT",
+  "author": "m1z23r",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/m1z23r/ngx-visual.git"
+  },
+  "bugs": {
+    "url": "https://github.com/m1z23r/ngx-visual/issues"
+  },
+  "homepage": "https://github.com/m1z23r/ngx-visual#readme",
+  "keywords": [
+    "angular",
+    "infinite-canvas",
+    "node-editor",
+    "flow",
+    "workflow",
+    "graph",
+    "signals",
+    "standalone",
+    "angular21",
+    "n8n"
+  ],
+  "peerDependencies": {
+    "@angular/common": "^21.0.0",
+    "@angular/core": "^21.0.0"
+  },
+  "dependencies": {
+    "tslib": "^2.3.0"
+  },
+  "sideEffects": [
+    "*.scss",
+    "*.css"
+  ]
+}

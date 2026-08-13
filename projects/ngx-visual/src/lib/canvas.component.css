@@ -1,0 +1,159 @@
+ngx-visual {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+  background-color: var(--ngx-visual-bg, #f8fafc);
+  background-image: radial-gradient(var(--ngx-visual-dot-color, #d3d9e1) 1.2px, transparent 1.2px);
+  cursor: default;
+}
+
+.ngx-visual__viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.ngx-visual__edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ngx-visual__edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.ngx-visual__edge-line {
+  fill: none;
+  stroke: var(--ngx-visual-edge-color, #9aa4b2);
+  stroke-width: 2;
+  pointer-events: none;
+  transition: stroke 0.1s ease;
+}
+
+.ngx-visual__edge:hover .ngx-visual__edge-line {
+  stroke: var(--ngx-visual-edge-hover-color, #64748b);
+}
+
+.ngx-visual__edge--selected .ngx-visual__edge-line {
+  stroke: var(--ngx-visual-accent, #3b82f6);
+}
+
+.ngx-visual__arrow {
+  fill: var(--ngx-visual-edge-color, #9aa4b2);
+}
+
+.ngx-visual__arrow--selected {
+  fill: var(--ngx-visual-accent, #3b82f6);
+}
+
+.ngx-visual__edge-label {
+  font-size: 12px;
+  font-family: inherit;
+  fill: var(--ngx-visual-label-color, #475569);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--ngx-visual-bg, #f8fafc);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+
+.ngx-visual__edge-endpoint {
+  fill: #fff;
+  stroke: var(--ngx-visual-accent, #3b82f6);
+  stroke-width: 2;
+  pointer-events: all;
+  cursor: crosshair;
+}
+
+.ngx-visual__edge-pending {
+  fill: none;
+  stroke: var(--ngx-visual-accent, #3b82f6);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+  animation: ngx-visual-dash 0.4s linear infinite;
+}
+
+@keyframes ngx-visual-dash {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
+
+.ngx-visual-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  cursor: grab;
+  will-change: transform;
+}
+
+.ngx-visual-node:active {
+  cursor: grabbing;
+}
+
+.ngx-visual-node--selected {
+  z-index: 10;
+}
+
+.ngx-visual-node__default {
+  padding: 12px 20px;
+  border-radius: 8px;
+  border: 1px solid var(--ngx-visual-node-border, #cbd5e1);
+  background: var(--ngx-visual-node-bg, #ffffff);
+  font-size: 13px;
+  color: var(--ngx-visual-label-color, #475569);
+}
+
+.ngx-visual-node--selected .ngx-visual-node__default {
+  border-color: var(--ngx-visual-accent, #3b82f6);
+  box-shadow: 0 0 0 2px var(--ngx-visual-accent-soft, #3b82f640);
+}
+
+.ngx-port {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ngx-visual-port-color, #64748b);
+  border: 2px solid var(--ngx-visual-port-border, #f8fafc);
+  cursor: crosshair;
+  transition:
+    transform 0.1s ease,
+    background-color 0.1s ease,
+    box-shadow 0.1s ease;
+}
+
+.ngx-port:hover,
+.ngx-port--connecting {
+  transform: scale(1.3);
+  background: var(--ngx-visual-accent, #3b82f6);
+}
+
+.ngx-port--valid-target {
+  background: var(--ngx-visual-valid-color, #22c55e);
+  transform: scale(1.3);
+  box-shadow: 0 0 0 4px var(--ngx-visual-valid-soft, #22c55e40);
+}
+
+.ngx-visual__box {
+  position: absolute;
+  border: 1px solid var(--ngx-visual-accent, #3b82f6);
+  background: var(--ngx-visual-accent-soft, #3b82f61f);
+  pointer-events: none;
+}
