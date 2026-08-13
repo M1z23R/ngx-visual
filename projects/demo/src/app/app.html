@@ -44,6 +44,7 @@
       (connect)="onConnect($event)"
       (connectionDrop)="onConnectionDrop($event)"
       (nodeContextMenu)="onNodeContextMenu($event)"
+      (edgeContextMenu)="onEdgeContextMenu($event)"
       (canvasContextMenu)="onCanvasContextMenu($event)"
     >
       <ng-template ngxNodeType="trigger" let-node>
@@ -153,6 +154,11 @@
         <button type="button" class="menu-item" (click)="duplicateNode()">Duplicate</button>
         <button type="button" class="menu-item menu-item--danger" (click)="deleteNode()">
           Delete
+        </button>
+      }
+      @case ('edge') {
+        <button type="button" class="menu-item menu-item--danger" (click)="deleteEdge()">
+          Delete connection
         </button>
       }
       @case ('quick-add') {

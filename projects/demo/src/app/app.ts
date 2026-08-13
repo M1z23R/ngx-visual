@@ -28,8 +28,9 @@ interface IPaletteItem {
 interface IMenuState {
   x: number;
   y: number;
-  kind: 'node' | 'canvas' | 'quick-add';
+  kind: 'node' | 'edge' | 'canvas' | 'quick-add';
   node?: IVisualNode;
+  edge?: IVisualEdge;
   drop?: IConnectionDropEvent;
 }
 
@@ -191,6 +192,27 @@ export class App {
 
   onConnectionDrop(drop: IConnectionDropEvent): void {
     this.menu.set({ x: drop.event.clientX, y: drop.event.clientY, kind: 'quick-add', drop });
+  }
+
+  onEdgeContextMenu(event: { edge: IVisualEdge; event: MouseEvent }): void {
+    this.canvas().selectEdge(event.edge.id, false);
+    this.menu.set({
+      x: event.event.clientX,
+      y: event.event.clientY,
+      kind: 'edge',
+      edge: event.edge,
+    });
+  }
+
+  deleteEdge(): void {
+    const state = this.menu();
+    this.menu.set(null);
+    const edge = state?.edge;
+    if (!edge) {
+      return;
+    }
+    this.canvas().pushHistory();
+    this.edges.update((edges) => edges.filter((e) => e.id !== edge.id));
   }
 
   onNodeContextMenu(event: { node: IVisualNode; event: MouseEvent }): void {
