@@ -9,7 +9,13 @@ import {
   input,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ICanvasController, INodeTemplateContext, IVisualNode, NGX_VISUAL_CANVAS } from './types';
+import {
+  ICanvasController,
+  INodeTemplateContext,
+  ISize,
+  IVisualNode,
+  NGX_VISUAL_CANVAS,
+} from './types';
 
 @Component({
   selector: 'ngx-visual-node',
@@ -17,6 +23,8 @@ import { ICanvasController, INodeTemplateContext, IVisualNode, NGX_VISUAL_CANVAS
   template: `
     @if (template(); as tpl) {
       <ng-container *ngTemplateOutlet="tpl; context: context()" />
+    } @else if (container()) {
+      <div class="ngx-visual-node__default-container">{{ node().type }}</div>
     } @else {
       <div class="ngx-visual-node__default">{{ node().type }}</div>
     }
@@ -25,27 +33,52 @@ import { ICanvasController, INodeTemplateContext, IVisualNode, NGX_VISUAL_CANVAS
   host: {
     class: 'ngx-visual-node',
     '[class.ngx-visual-node--selected]': 'selected()',
+    '[class.ngx-visual-node--container]': 'container()',
+    '[class.ngx-visual-node--collapsed]': 'collapsed()',
     '[style.transform]': 'transform()',
+    '[style.width.px]': 'size()?.width ?? null',
+    '[style.height.px]': 'size()?.height ?? null',
+    '[style.z-index]': 'container() ? depth() : null',
     '[attr.data-ngx-node]': 'node().id',
     '(pointerdown)': 'onPointerDown($event)',
+    '(pointerenter)': 'canvas.setHoveredNode(node().id)',
+    '(pointerleave)': 'canvas.setHoveredNode(null)',
     '(contextmenu)': 'onContextMenu($event)',
   },
 })
 export class VisualNodeComponent {
   readonly node = input.required<IVisualNode>();
 
-  private readonly canvas = inject<ICanvasController>(NGX_VISUAL_CANVAS);
+  protected readonly canvas = inject<ICanvasController>(NGX_VISUAL_CANVAS);
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly selected = computed(() => this.canvas.selectedNodeIds().has(this.node().id));
+  readonly container = computed(() => this.canvas.isContainer(this.node().id));
+  readonly collapsed = computed(() => this.container() && !!this.node().collapsed);
+  readonly depth = computed(() => this.canvas.nodeDepth(this.node().id));
   readonly template = computed(() => this.canvas.templateFor(this.node().type));
+  private readonly frame = computed(() => this.canvas.nodeFrames().get(this.node().id));
+  readonly size = computed<ISize | null>(
+    () => {
+      const frame = this.frame();
+      if (!frame || !this.container() || this.collapsed()) {
+        return null;
+      }
+      return { width: frame.width, height: frame.height };
+    },
+    { equal: (a, b) => a?.width === b?.width && a?.height === b?.height },
+  );
   readonly context = computed<INodeTemplateContext>(() => ({
     $implicit: this.node(),
     selected: this.selected(),
+    container: this.container(),
+    collapsed: this.collapsed(),
+    childCount: this.canvas.childCount(this.node().id),
+    size: this.size(),
   }));
   readonly transform = computed(() => {
-    const { x, y } = this.node().position;
+    const { x, y } = this.frame() ?? this.node().position;
     return `translate(${x}px, ${y}px)`;
   });
 

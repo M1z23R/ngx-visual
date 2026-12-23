@@ -21,6 +21,7 @@ const DEFAULT_NODE_SIZE = { width: 180, height: 80 };
         <rect
           class="ngx-visual-minimap__node"
           [class.ngx-visual-minimap__node--selected]="rect.selected"
+          [class.ngx-visual-minimap__node--container]="rect.container"
           [attr.x]="rect.x"
           [attr.y]="rect.y"
           [attr.width]="rect.width"
@@ -65,6 +66,13 @@ const DEFAULT_NODE_SIZE = { width: 180, height: 80 };
       fill: var(--ngx-visual-minimap-node, #94a3b8);
     }
 
+    .ngx-visual-minimap__node--container {
+      fill: var(--ngx-visual-minimap-container, #94a3b833);
+      stroke: var(--ngx-visual-minimap-node, #94a3b8);
+      stroke-width: 1;
+      vector-effect: non-scaling-stroke;
+    }
+
     .ngx-visual-minimap__node--selected {
       fill: var(--ngx-visual-accent, #3b82f6);
     }
@@ -89,10 +97,12 @@ export class NgxVisualMinimapComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   private readonly worldBounds = computed<IRect>(() => {
-    const sizes = this.canvas.nodeSizes();
-    const rects = this.canvas
-      .nodes()
-      .map((n) => ({ ...n.position, ...(sizes.get(n.id) ?? DEFAULT_NODE_SIZE) }));
+    const rects: IRect[] = this.nodeRects().map((r) => ({
+      x: r.x,
+      y: r.y,
+      width: r.width,
+      height: r.height,
+    }));
     const viewport = this.viewportRect();
     if (viewport) {
       rects.push(viewport);
@@ -113,14 +123,18 @@ export class NgxVisualMinimapComponent {
   });
 
   readonly nodeRects = computed(() => {
-    const sizes = this.canvas.nodeSizes();
+    const frames = this.canvas.nodeFrames();
     const selected = this.canvas.selectedNodeIds();
-    return this.canvas.nodes().map((node) => ({
-      id: node.id,
-      selected: selected.has(node.id),
-      ...node.position,
-      ...(sizes.get(node.id) ?? DEFAULT_NODE_SIZE),
-    }));
+    return this.canvas
+      .visibleNodes()
+      .map((node) => ({
+        id: node.id,
+        selected: selected.has(node.id),
+        container: this.canvas.isContainer(node.id),
+        depth: this.canvas.nodeDepth(node.id),
+        ...(frames.get(node.id) ?? { ...node.position, ...DEFAULT_NODE_SIZE }),
+      }))
+      .sort((a, b) => Number(b.container) - Number(a.container) || a.depth - b.depth);
   });
 
   readonly viewportRect = computed<IRect | null>(() => {

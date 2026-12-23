@@ -1,4 +1,9 @@
 <div class="ngx-visual__viewport" [style.transform]="viewportTransform()">
+  <div class="ngx-visual__containers">
+    @for (node of containerNodes(); track node.id) {
+      <ngx-visual-node [node]="node" />
+    }
+  </div>
   <svg class="ngx-visual__edges">
     <defs>
       <marker
@@ -21,11 +26,24 @@
       >
         <path class="ngx-visual__arrow ngx-visual__arrow--selected" d="M0,0 L8,4 L0,8 Z" />
       </marker>
+      <marker
+        [attr.id]="markerId + '-active'"
+        markerWidth="10"
+        markerHeight="10"
+        refX="8"
+        refY="4"
+        orient="auto"
+      >
+        <path class="ngx-visual__arrow ngx-visual__arrow--active" d="M0,0 L8,4 L0,8 Z" />
+      </marker>
     </defs>
     @for (ev of edgeViews(); track ev.edge.id) {
       <g
-        class="ngx-visual__edge"
+        [class]="ev.edge.className ?? ''"
+        [class.ngx-visual__edge]="true"
         [class.ngx-visual__edge--selected]="ev.selected"
+        [class.ngx-visual__edge--active]="ev.active"
+        [class.ngx-visual__edge--animated]="!!ev.edge.animated"
         (pointerdown)="onEdgePointerDown(ev.edge, $event)"
         (contextmenu)="onEdgeContextMenu(ev.edge, $event)"
       >
@@ -33,9 +51,7 @@
         <path
           class="ngx-visual__edge-line"
           [attr.d]="ev.path"
-          [attr.marker-end]="
-            showArrows() ? 'url(#' + markerId + (ev.selected ? '-selected' : '') + ')' : null
-          "
+          [attr.marker-end]="showArrows() ? 'url(#' + ev.marker + ')' : null"
         />
         @if (ev.edge.label) {
           <text class="ngx-visual__edge-label" [attr.x]="ev.label.x" [attr.y]="ev.label.y - 6">
@@ -49,7 +65,7 @@
     }
   </svg>
   <div class="ngx-visual__nodes">
-    @for (node of nodes(); track node.id) {
+    @for (node of leafNodes(); track node.id) {
       <ngx-visual-node [node]="node" />
     }
   </div>

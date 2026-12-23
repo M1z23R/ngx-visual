@@ -67,4 +67,38 @@ describe('autoLayout', () => {
     const byId = new Map(result.map((n) => [n.id, n]));
     expect(byId.get('b')!.position.x).toBe(500);
   });
+
+  describe('nested', () => {
+    const child = (id: string, parentId: string): IVisualNode => ({ ...node(id), parentId });
+    const sizes = new Map([
+      ['a', { width: 100, height: 40 }],
+      ['b', { width: 100, height: 40 }],
+      ['start', { width: 100, height: 40 }],
+      ['end', { width: 100, height: 40 }],
+    ]);
+    const padding = { top: 30, right: 10, bottom: 10, left: 10 };
+    const nodes = [node('start'), node('group'), child('a', 'group'), child('b', 'group'), node('end')];
+    const edges = [edge('start', 'a'), edge('a', 'b'), edge('b', 'end')];
+    const result = autoLayout(nodes, edges, { direction: 'TB', sizes, padding, layerGap: 50 });
+    const byId = new Map(result.map((n) => [n.id, n]));
+
+    it('positions children relative to the container, inside its padding', () => {
+      expect(byId.get('a')!.position).toEqual({ x: 10, y: 30 });
+      expect(byId.get('b')!.position).toEqual({ x: 10, y: 120 });
+    });
+
+    it('orders the container between the nodes its children connect to', () => {
+      const y = (id: string) => byId.get(id)!.position.y;
+      expect(y('start')).toBeLessThan(y('group'));
+      expect(y('group')).toBeLessThan(y('end'));
+    });
+
+    it('reserves the container size computed from its children', () => {
+      // children span 130 high + 40 padding = 170, so the next layer starts 170 + 50 lower
+      expect(byId.get('end')!.position.y - byId.get('group')!.position.y).toBe(220);
+      // container is 120 wide and centred on the same axis as the 100 wide nodes
+      expect(byId.get('group')!.position.x).toBe(-60);
+      expect(byId.get('start')!.position.x).toBe(-50);
+    });
+  });
 });

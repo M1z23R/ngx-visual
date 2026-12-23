@@ -11,6 +11,7 @@ import {
   NodeTypeTemplateDirective,
   uid,
 } from '@m1z23r/ngx-visual';
+import { Blueprint } from './blueprint';
 
 interface INodeData {
   name: string;
@@ -52,12 +53,15 @@ const PALETTE: IPaletteItem[] = [
     NgxVisualControlsComponent,
     NgxPortComponent,
     NodeTypeTemplateDirective,
+    Blueprint,
   ],
   templateUrl: './app.html',
 })
 export class App {
   readonly palette = PALETTE;
   readonly canvas = viewChild.required(NgxVisualComponent);
+
+  readonly view = signal<'blueprint' | 'editor'>('blueprint');
 
   readonly snap = signal(false);
   readonly locked = signal(false);

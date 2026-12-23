@@ -23,6 +23,8 @@ import {
   ICanvasController,
   IConnection,
   IConnectionDropEvent,
+  EdgeType,
+  IPadding,
   IEdgeContextMenuEvent,
   INodeContextMenuEvent,
   INodeTemplateContext,
@@ -49,15 +51,32 @@ import {
   snapPoint,
 } from './geometry';
 import { autoLayout } from './auto-layout';
+import {
+  DEFAULT_CONTAINER_PADDING,
+  DEFAULT_NODE_SIZE,
+  buildHierarchy,
+  computeFrames,
+  isAncestor,
+  visibleAncestor,
+  withDescendants,
+} from './hierarchy';
+import { ILaneItem, assignLanes, polylineMidpoint, roundedPath, stepPoints } from './routing';
 import { trackPointer } from './pointer';
 import { uid } from './uid';
 import { NodeTypeTemplateDirective } from './node-template.directive';
 import { VisualNodeComponent } from './node.component';
 
+interface IEndpoint {
+  pos: IPoint;
+  side: PortSide;
+}
+
 interface IEdgeView {
   edge: IVisualEdge;
   path: string;
   selected: boolean;
+  active: boolean;
+  marker: string;
   source: IPoint;
   target: IPoint;
   label: IPoint;
@@ -68,7 +87,6 @@ interface ISnapshot {
   edges: IVisualEdge[];
 }
 
-const DEFAULT_NODE_SIZE: ISize = { width: 180, height: 80 };
 const HISTORY_LIMIT = 100;
 const OPPOSITE_SIDE: Record<PortSide, PortSide> = {
   left: 'right',
@@ -114,6 +132,13 @@ export class NgxVisualComponent implements ICanvasController {
   readonly showGrid = input(true);
   readonly nativeContextMenu = input(false);
   readonly connectionValidator = input<ConnectionValidator | undefined>(undefined);
+  readonly edgeType = input<EdgeType>('bezier');
+  readonly edgeRadius = input(8);
+  readonly edgeOffset = input(24);
+  readonly edgeLaneGap = input(12);
+  readonly highlightConnected = input(false);
+  readonly containerPadding = input<IPadding>(DEFAULT_CONTAINER_PADDING);
+  readonly fitViewOnInit = input(false);
 
   readonly connect = output<IVisualEdge>();
   readonly connectionDrop = output<IConnectionDropEvent>();
@@ -142,17 +167,31 @@ export class NgxVisualComponent implements ICanvasController {
   private readonly redoStack = signal<ISnapshot[]>([]);
   private readonly clipboard = signal<ISnapshot | null>(null);
   private readonly boxRect = signal<IRect | null>(null);
+  private readonly hoveredNodeId = signal<string | null>(null);
   private lastPointerWorld: IPoint | null = null;
   private pasteCount = 0;
 
   readonly readonly = computed(() => this.readonlyMode());
 
-  private readonly nodesById = computed(() => {
-    const map = new Map<string, IVisualNode>();
-    for (const node of this.nodes()) {
-      map.set(node.id, node);
-    }
-    return map;
+  private readonly hierarchy = computed(() => buildHierarchy(this.nodes()));
+
+  readonly nodeFrames = computed<ReadonlyMap<string, IRect>>(() =>
+    computeFrames(this.hierarchy(), this.nodeSizes(), this.containerPadding()),
+  );
+
+  readonly visibleNodes = computed(() => {
+    const hidden = this.hierarchy().hidden;
+    return hidden.size === 0 ? this.nodes() : this.nodes().filter((n) => !hidden.has(n.id));
+  });
+
+  readonly containerNodes = computed(() => {
+    const containers = this.hierarchy().containers;
+    return this.visibleNodes().filter((n) => containers.has(n.id));
+  });
+
+  readonly leafNodes = computed(() => {
+    const containers = this.hierarchy().containers;
+    return this.visibleNodes().filter((n) => !containers.has(n.id));
   });
 
   private readonly templateMap = computed(() => {
@@ -184,9 +223,35 @@ export class NgxVisualComponent implements ICanvasController {
   readonly edgeViews = computed<IEdgeView[]>(() => {
     const selected = this.selectedEdgeIds();
     const editingEdgeId = this.pendingConnection()?.editingEdgeId;
-    const views: IEdgeView[] = [];
+    const hierarchy = this.hierarchy();
+    const defaultType = this.edgeType();
+    const offset = this.edgeOffset();
+    const laneGap = this.edgeLaneGap();
+
+    let activeNodes: Set<string> | null = null;
+    if (this.highlightConnected()) {
+      activeNodes = new Set(this.selectedNodeIds());
+      const hovered = this.hoveredNodeId();
+      if (hovered !== null) {
+        activeNodes.add(hovered);
+      }
+    }
+
+    const resolved: {
+      edge: IVisualEdge;
+      type: EdgeType;
+      source: IEndpoint;
+      target: IEndpoint;
+      sourceNode: string;
+      targetNode: string;
+    }[] = [];
     for (const edge of this.edges()) {
       if (edge.id === editingEdgeId) {
+        continue;
+      }
+      const sourceNode = visibleAncestor(edge.source, hierarchy);
+      const targetNode = visibleAncestor(edge.target, hierarchy);
+      if (sourceNode === targetNode && (sourceNode !== edge.source || targetNode !== edge.target)) {
         continue;
       }
       const source = this.resolveEndpoint(edge.source, edge.sourcePort, 'output');
@@ -194,16 +259,76 @@ export class NgxVisualComponent implements ICanvasController {
       if (!source || !target) {
         continue;
       }
-      views.push({
+      resolved.push({
         edge,
-        path: bezierPath(source.pos, source.side, target.pos, target.side),
-        selected: selected.has(edge.id),
-        source: source.pos,
-        target: target.pos,
-        label: bezierMidpoint(source.pos, source.side, target.pos, target.side),
+        type: edge.type ?? defaultType,
+        source,
+        target,
+        sourceNode,
+        targetNode,
       });
     }
-    return views;
+
+    // Step edges whose ports face the same way share a channel beside the nodes;
+    // give each its own lane there.
+    const gutters = new Map<string, number>();
+    const laneItems: (ILaneItem & { side: PortSide })[] = [];
+    for (const r of resolved) {
+      if (r.type !== 'step' || r.source.side !== r.target.side) {
+        continue;
+      }
+      const side = r.source.side;
+      const horizontal = side === 'left' || side === 'right';
+      const along = (p: IPoint) => (horizontal ? p.y : p.x);
+      laneItems.push({
+        id: r.edge.id,
+        side,
+        start: Math.min(along(r.source.pos), along(r.target.pos)),
+        end: Math.max(along(r.source.pos), along(r.target.pos)),
+        base: this.channelBase(r.source.pos, r.target.pos, side, r.sourceNode, r.targetNode),
+      });
+    }
+    for (const side of ['left', 'right', 'top', 'bottom'] as PortSide[]) {
+      const items = laneItems.filter((item) => item.side === side);
+      if (items.length === 0) {
+        continue;
+      }
+      const lanes = assignLanes(items);
+      const sign = side === 'right' || side === 'bottom' ? 1 : -1;
+      for (const item of items) {
+        gutters.set(item.id, item.base + sign * (offset + lanes.get(item.id)! * laneGap));
+      }
+    }
+
+    const views: IEdgeView[] = [];
+    for (const r of resolved) {
+      const isSelected = selected.has(r.edge.id);
+      const active =
+        activeNodes !== null &&
+        (activeNodes.has(r.edge.source) ||
+          activeNodes.has(r.edge.target) ||
+          activeNodes.has(r.sourceNode) ||
+          activeNodes.has(r.targetNode));
+      const { path, label } = this.buildEdgePath(
+        r.type,
+        r.source,
+        r.target,
+        gutters.get(r.edge.id),
+      );
+      views.push({
+        edge: r.edge,
+        path,
+        selected: isSelected,
+        active,
+        marker: this.markerId + (isSelected ? '-selected' : active ? '-active' : ''),
+        source: r.source.pos,
+        target: r.target.pos,
+        label,
+      });
+    }
+    // Highlighted edges are drawn last so they are not cut by the plain ones.
+    const rank = (view: IEdgeView) => (view.selected ? 2 : view.active ? 1 : 0);
+    return views.sort((a, b) => rank(a) - rank(b));
   });
 
   readonly selectedEdgeViews = computed(() => this.edgeViews().filter((ev) => ev.selected));
@@ -217,10 +342,11 @@ export class NgxVisualComponent implements ICanvasController {
     if (!fixed) {
       return null;
     }
-    const cursorSide = OPPOSITE_SIDE[fixed.side];
+    const cursor: IEndpoint = { pos: pending.cursorWorld, side: OPPOSITE_SIDE[fixed.side] };
+    const type = this.edgeType();
     return pending.fixedKind === 'output'
-      ? bezierPath(fixed.pos, fixed.side, pending.cursorWorld, cursorSide)
-      : bezierPath(pending.cursorWorld, cursorSide, fixed.pos, fixed.side);
+      ? this.buildEdgePath(type, fixed, cursor).path
+      : this.buildEdgePath(type, cursor, fixed).path;
   });
 
   readonly boxScreenRect = computed<IRect | null>(() => {
@@ -254,6 +380,25 @@ export class NgxVisualComponent implements ICanvasController {
         this.pruneSelection(this.selectedNodeIds, nodeIds);
         this.pruneSelection(this.selectedEdgeIds, edgeIds);
       });
+    });
+
+    // Fit once, as soon as the canvas and every rendered node have been measured.
+    let fitted = false;
+    effect(() => {
+      if (fitted || !this.fitViewOnInit()) {
+        return;
+      }
+      const visible = this.visibleNodes();
+      const sizes = this.nodeSizes();
+      if (
+        this.canvasSize().width === 0 ||
+        visible.length === 0 ||
+        visible.some((n) => !sizes.has(n.id))
+      ) {
+        return;
+      }
+      fitted = true;
+      untracked(() => this.fitView());
     });
 
     let lastEmitted = '';
@@ -384,12 +529,45 @@ export class NgxVisualComponent implements ICanvasController {
   }
 
   graphBounds(): IRect | null {
-    return boundsOfRects(this.nodes().map((node) => this.nodeRect(node)));
+    return boundsOfRects(this.visibleNodes().map((node) => this.nodeRect(node)));
   }
 
   nodeRect(node: IVisualNode): IRect {
-    const size = this.nodeSizes().get(node.id) ?? DEFAULT_NODE_SIZE;
-    return { ...node.position, ...size };
+    return (
+      this.nodeFrames().get(node.id) ?? {
+        ...node.position,
+        ...(this.nodeSizes().get(node.id) ?? DEFAULT_NODE_SIZE),
+      }
+    );
+  }
+
+  isContainer(nodeId: string): boolean {
+    return this.hierarchy().containers.has(nodeId);
+  }
+
+  childCount(nodeId: string): number {
+    return this.hierarchy().childrenOf.get(nodeId)?.length ?? 0;
+  }
+
+  nodeDepth(nodeId: string): number {
+    return this.hierarchy().depthOf.get(nodeId) ?? 0;
+  }
+
+  setHoveredNode(nodeId: string | null): void {
+    this.hoveredNodeId.set(nodeId);
+  }
+
+  /** Opens or closes a container. Works in read-only mode; it changes the view, not the graph. */
+  toggleCollapsed(nodeId: string): void {
+    if (!this.isContainer(nodeId)) {
+      return;
+    }
+    if (!this.readonly()) {
+      this.pushHistory();
+    }
+    this.nodes.set(
+      this.nodes().map((n) => (n.id === nodeId ? { ...n, collapsed: !n.collapsed } : n)),
+    );
   }
 
   selectAll(): void {
@@ -432,7 +610,7 @@ export class NgxVisualComponent implements ICanvasController {
     if (this.readonly()) {
       return;
     }
-    const nodeIds = this.selectedNodeIds();
+    const nodeIds = withDescendants(this.selectedNodeIds(), this.hierarchy());
     const edgeIds = this.selectedEdgeIds();
     if (nodeIds.size === 0 && edgeIds.size === 0) {
       return;
@@ -448,7 +626,7 @@ export class NgxVisualComponent implements ICanvasController {
   }
 
   copySelection(): void {
-    const nodeIds = this.selectedNodeIds();
+    const nodeIds = withDescendants(this.selectedNodeIds(), this.hierarchy());
     if (nodeIds.size === 0) {
       return;
     }
@@ -478,19 +656,34 @@ export class NgxVisualComponent implements ICanvasController {
       return;
     }
     this.pasteCount++;
-    const anchor = boundsOfRects(clip.nodes.map((n) => ({ ...n.position, width: 0, height: 0 })))!;
+    // Only the copied nodes whose parent was not copied are moved; nested ones follow.
+    const clipIds = new Set(clip.nodes.map((n) => n.id));
+    const isRoot = (n: IVisualNode) => n.parentId === undefined || !clipIds.has(n.parentId);
+    const frames = this.nodeFrames();
+    const anchor = boundsOfRects(
+      clip.nodes
+        .filter(isRoot)
+        .map((n) => ({ ...(frames.get(n.id) ?? n.position), width: 0, height: 0 })),
+    )!;
     const target = this.lastPointerWorld ?? { x: anchor.x + 40, y: anchor.y + 40 };
     const dx = target.x - anchor.x + (this.pasteCount - 1) * 24;
     const dy = target.y - anchor.y + (this.pasteCount - 1) * 24;
     const idMap = new Map<string, string>();
+    for (const node of clip.nodes) {
+      idMap.set(node.id, uid());
+    }
+    const existing = new Set(this.nodes().map((n) => n.id));
     const newNodes = clip.nodes.map((node) => {
-      const id = uid();
-      idMap.set(node.id, id);
-      return {
-        ...structuredClone(node),
-        id,
-        position: { x: node.position.x + dx, y: node.position.y + dy },
-      };
+      const copy: IVisualNode = { ...structuredClone(node), id: idMap.get(node.id)! };
+      if (isRoot(node)) {
+        copy.position = { x: node.position.x + dx, y: node.position.y + dy };
+        if (copy.parentId !== undefined && !existing.has(copy.parentId)) {
+          delete copy.parentId;
+        }
+      } else {
+        copy.parentId = idMap.get(node.parentId!);
+      }
+      return copy;
     });
     const newEdges = clip.edges.map((edge) => ({
       ...structuredClone(edge),
@@ -538,7 +731,11 @@ export class NgxVisualComponent implements ICanvasController {
     }
     this.pushHistory();
     this.nodes.set(
-      autoLayout(this.nodes(), this.edges(), { sizes: this.nodeSizes(), ...options }),
+      autoLayout(this.nodes(), this.edges(), {
+        sizes: this.nodeSizes(),
+        padding: this.containerPadding(),
+        ...options,
+      }),
     );
     this.fitView();
   }
@@ -565,9 +762,19 @@ export class NgxVisualComponent implements ICanvasController {
     }
     const startClient = { x: event.clientX, y: event.clientY };
     const before = this.snapshot();
+    // A node nested in a selected container moves with it, so it is not moved a second time.
+    const hierarchy = this.hierarchy();
+    const dragged = this.selectedNodeIds();
     const origins = new Map<string, IPoint>();
     for (const node of this.nodes()) {
-      if (this.selectedNodeIds().has(node.id)) {
+      if (!dragged.has(node.id)) {
+        continue;
+      }
+      let ancestor = hierarchy.parentOf.get(node.id);
+      while (ancestor !== undefined && !dragged.has(ancestor)) {
+        ancestor = hierarchy.parentOf.get(ancestor);
+      }
+      if (ancestor === undefined) {
         origins.set(node.id, { ...node.position });
       }
     }
@@ -746,8 +953,18 @@ export class NgxVisualComponent implements ICanvasController {
           const rect = normalizedRect(startWorld, currentWorld);
           this.boxRect.set(rect);
           const hits = new Set(baseSelection);
-          for (const node of this.nodes()) {
-            if (rectsIntersect(rect, this.nodeRect(node))) {
+          const containers = this.hierarchy().containers;
+          for (const node of this.visibleNodes()) {
+            const frame = this.nodeRect(node);
+            // A container has to be fully inside the box; otherwise selecting
+            // anything nested in it would always grab the container too.
+            const hit = containers.has(node.id)
+              ? rect.x <= frame.x &&
+                rect.y <= frame.y &&
+                rect.x + rect.width >= frame.x + frame.width &&
+                rect.y + rect.height >= frame.y + frame.height
+              : rectsIntersect(rect, frame);
+            if (hit) {
               hits.add(node.id);
             }
           }
@@ -911,19 +1128,21 @@ export class NgxVisualComponent implements ICanvasController {
     nodeId: string,
     portId: string | undefined,
     kind: PortKind,
-  ): { pos: IPoint; side: PortSide } | null {
-    const node = this.nodesById().get(nodeId);
-    if (!node) {
+  ): IEndpoint | null {
+    // An endpoint hidden inside a collapsed container attaches to that container instead.
+    const visibleId = visibleAncestor(nodeId, this.hierarchy());
+    const frame = this.nodeFrames().get(visibleId);
+    if (!frame) {
       return null;
     }
     const ports = this.ports();
     let registration: IPortRegistration | undefined;
-    if (portId !== undefined) {
+    if (portId !== undefined && visibleId === nodeId) {
       registration = ports.get(`${nodeId}:${portId}`);
     }
     if (!registration) {
       for (const reg of ports.values()) {
-        if (reg.nodeId === nodeId && reg.kind === kind) {
+        if (reg.nodeId === visibleId && reg.kind === kind) {
           registration = reg;
           break;
         }
@@ -931,22 +1150,91 @@ export class NgxVisualComponent implements ICanvasController {
     }
     if (registration) {
       return {
-        pos: {
-          x: node.position.x + registration.offset.x,
-          y: node.position.y + registration.offset.y,
-        },
+        pos: { x: frame.x + registration.offset.x, y: frame.y + registration.offset.y },
         side: registration.side,
       };
     }
-    const size = this.nodeSizes().get(nodeId) ?? DEFAULT_NODE_SIZE;
     const side: PortSide = kind === 'output' ? 'right' : 'left';
     return {
-      pos: {
-        x: node.position.x + (side === 'right' ? size.width : 0),
-        y: node.position.y + size.height / 2,
-      },
+      pos: { x: frame.x + (side === 'right' ? frame.width : 0), y: frame.y + frame.height / 2 },
       side,
     };
+  }
+
+  private buildEdgePath(
+    type: EdgeType,
+    source: IEndpoint,
+    target: IEndpoint,
+    gutter?: number,
+  ): { path: string; label: IPoint } {
+    if (type === 'step') {
+      const points = stepPoints(source.pos, source.side, target.pos, target.side, {
+        offset: this.edgeOffset(),
+        gutter,
+      });
+      return { path: roundedPath(points, this.edgeRadius()), label: polylineMidpoint(points) };
+    }
+    if (type === 'straight') {
+      return {
+        path: `M ${source.pos.x} ${source.pos.y} L ${target.pos.x} ${target.pos.y}`,
+        label: { x: (source.pos.x + target.pos.x) / 2, y: (source.pos.y + target.pos.y) / 2 },
+      };
+    }
+    return {
+      path: bezierPath(source.pos, source.side, target.pos, target.side),
+      label: bezierMidpoint(source.pos, source.side, target.pos, target.side),
+    };
+  }
+
+  /**
+   * Outermost coordinate a same-side step edge has to clear: the two ports,
+   * plus any node lying between them that the channel would otherwise cut through.
+   */
+  private channelBase(
+    source: IPoint,
+    target: IPoint,
+    side: PortSide,
+    sourceNode: string,
+    targetNode: string,
+  ): number {
+    const horizontal = side === 'left' || side === 'right';
+    const outward = side === 'right' || side === 'bottom';
+    const across = (p: IPoint) => (horizontal ? p.x : p.y);
+    const along = (p: IPoint) => (horizontal ? p.y : p.x);
+    const from = Math.min(along(source), along(target));
+    const to = Math.max(along(source), along(target));
+    const hierarchy = this.hierarchy();
+    const frames = this.nodeFrames();
+    const reach = this.edgeOffset();
+    let base = outward
+      ? Math.max(across(source), across(target))
+      : Math.min(across(source), across(target));
+    const limit = outward ? base + reach : base - reach;
+    for (const node of this.visibleNodes()) {
+      if (
+        isAncestor(node.id, sourceNode, hierarchy) ||
+        isAncestor(node.id, targetNode, hierarchy)
+      ) {
+        continue;
+      }
+      const frame = frames.get(node.id);
+      if (!frame) {
+        continue;
+      }
+      const alongStart = horizontal ? frame.y : frame.x;
+      const alongEnd = alongStart + (horizontal ? frame.height : frame.width);
+      if (alongEnd <= from || alongStart >= to) {
+        continue;
+      }
+      const near = horizontal ? frame.x : frame.y;
+      const far = near + (horizontal ? frame.width : frame.height);
+      if (outward && near < limit) {
+        base = Math.max(base, far);
+      } else if (!outward && far > limit) {
+        base = Math.min(base, near);
+      }
+    }
+    return base;
   }
 
   private zoomAtCenter(zoom: number): void {

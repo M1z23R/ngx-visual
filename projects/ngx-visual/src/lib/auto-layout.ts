@@ -1,8 +1,95 @@
-import { IAutoLayoutOptions, ISize, IVisualEdge, IVisualNode } from './types';
+import { boundsOfRects } from './geometry';
+import { DEFAULT_CONTAINER_PADDING, DEFAULT_CONTAINER_SIZE, buildHierarchy } from './hierarchy';
+import { IAutoLayoutOptions, IPoint, ISize, IVisualEdge, IVisualNode } from './types';
 
 const DEFAULT_SIZE: ISize = { width: 180, height: 80 };
 
 export function autoLayout(
+  nodes: IVisualNode[],
+  edges: IVisualEdge[],
+  options: IAutoLayoutOptions = {},
+): IVisualNode[] {
+  if (nodes.length === 0) {
+    return nodes;
+  }
+  const hierarchy = buildHierarchy(nodes);
+  if (hierarchy.containers.size === 0) {
+    return layoutFlat(nodes, edges, options);
+  }
+
+  // Nested graphs are laid out inside-out: each container's children first, so
+  // the container's own size is known by the time its level is arranged.
+  const defaultSize = options.defaultSize ?? DEFAULT_SIZE;
+  const padding = options.padding ?? DEFAULT_CONTAINER_PADDING;
+  const sizes = new Map<string, ISize>(options.sizes ?? []);
+  const positions = new Map<string, IPoint>();
+
+  // Walks an edge endpoint up to the node that represents it at the given level.
+  const liftTo = (id: string, scope: string | null): string | undefined => {
+    let cursor: string | undefined = id;
+    while (cursor !== undefined) {
+      const parent: string | undefined = hierarchy.parentOf.get(cursor);
+      if ((parent ?? null) === scope) {
+        return cursor;
+      }
+      cursor = parent;
+    }
+    return undefined;
+  };
+
+  const layoutScope = (scope: string | null): ISize | null => {
+    const children = hierarchy.childrenOf.get(scope) ?? [];
+    for (const child of children) {
+      if (!hierarchy.containers.has(child.id)) {
+        continue;
+      }
+      const inner = layoutScope(child.id);
+      if (child.collapsed) {
+        sizes.set(child.id, sizes.get(child.id) ?? child.size ?? defaultSize);
+      } else {
+        sizes.set(child.id, inner ?? child.size ?? DEFAULT_CONTAINER_SIZE);
+      }
+    }
+    if (children.length === 0) {
+      return null;
+    }
+    const scopeEdges: IVisualEdge[] = [];
+    for (const edge of edges) {
+      const source = liftTo(edge.source, scope);
+      const target = liftTo(edge.target, scope);
+      if (source !== undefined && target !== undefined && source !== target) {
+        scopeEdges.push({ ...edge, source, target });
+      }
+    }
+    const laidOut = layoutFlat(children, scopeEdges, { ...options, sizes });
+    if (scope === null) {
+      for (const node of laidOut) {
+        positions.set(node.id, node.position);
+      }
+      return null;
+    }
+    const owner = hierarchy.byId.get(scope)!;
+    const pad = owner.padding ?? padding;
+    const bounds = boundsOfRects(
+      laidOut.map((n) => ({ ...n.position, ...(sizes.get(n.id) ?? defaultSize) })),
+    )!;
+    for (const node of laidOut) {
+      positions.set(node.id, {
+        x: node.position.x - bounds.x + pad.left,
+        y: node.position.y - bounds.y + pad.top,
+      });
+    }
+    return {
+      width: Math.max(bounds.width + pad.left + pad.right, owner.size?.width ?? 0),
+      height: Math.max(bounds.height + pad.top + pad.bottom, owner.size?.height ?? 0),
+    };
+  };
+  layoutScope(null);
+
+  return nodes.map((node) => ({ ...node, position: positions.get(node.id) ?? node.position }));
+}
+
+function layoutFlat(
   nodes: IVisualNode[],
   edges: IVisualEdge[],
   options: IAutoLayoutOptions = {},

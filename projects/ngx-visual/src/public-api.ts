@@ -4,6 +4,8 @@ export type {
   IRect,
   IViewport,
   IVisualNode,
+  IPadding,
+  EdgeType,
   IVisualEdge,
   PortKind,
   PortSide,
@@ -23,6 +25,10 @@ export type {
 export { NGX_VISUAL_CANVAS } from './lib/types';
 export { autoLayout } from './lib/auto-layout';
 export { uid } from './lib/uid';
+export { stepPoints, roundedPath, polylineMidpoint, assignLanes } from './lib/routing';
+export type { IStepOptions, ILaneItem } from './lib/routing';
+export { buildHierarchy, computeFrames, withDescendants } from './lib/hierarchy';
+export type { IHierarchy } from './lib/hierarchy';
 export {
   bezierPath,
   bezierMidpoint,

@@ -1,5 +1,14 @@
 <header class="toolbar">
   <div class="brand">ngx-visual <span class="brand-demo">demo</span></div>
+  <div class="view-switch">
+    <button type="button" [class.active]="view() === 'blueprint'" (click)="view.set('blueprint')">
+      Blueprint
+    </button>
+    <button type="button" [class.active]="view() === 'editor'" (click)="view.set('editor')">
+      Workflow editor
+    </button>
+  </div>
+  @if (view() === 'editor') {
   <div class="toolbar-actions">
     <button type="button" (click)="canvas().applyAutoLayout()">Auto layout</button>
     <button type="button" (click)="canvas().fitView()">Fit view</button>
@@ -13,8 +22,12 @@
     </label>
     <span class="stats">{{ nodeCount() }} nodes · {{ edgeCount() }} edges</span>
   </div>
+  }
 </header>
 
+@if (view() === 'blueprint') {
+  <app-blueprint />
+} @else {
 <div class="workspace">
   <aside class="palette">
     <div class="palette-title">Nodes</div>
@@ -145,6 +158,7 @@
     </ngx-visual>
   </div>
 </div>
+}
 
 @if (menu(); as m) {
   <div class="menu-backdrop" (pointerdown)="menu.set(null)"></div>

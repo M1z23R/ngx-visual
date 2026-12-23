@@ -19,7 +19,28 @@ ngx-visual {
   transform-origin: 0 0;
 }
 
+.ngx-visual__containers,
+.ngx-visual__nodes {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* Stacking: container frames, then edges, then regular nodes, then edit handles. */
+.ngx-visual__containers {
+  z-index: 0;
+}
+
+.ngx-visual__nodes {
+  z-index: 2;
+}
+
+.ngx-visual__overlay {
+  z-index: 3;
+}
+
 .ngx-visual__edges {
+  z-index: 1;
   position: absolute;
   top: 0;
   left: 0;
@@ -55,6 +76,20 @@ ngx-visual {
 
 .ngx-visual__arrow {
   fill: var(--ngx-visual-edge-color, #9aa4b2);
+}
+
+.ngx-visual__edge--active .ngx-visual__edge-line {
+  stroke: var(--ngx-visual-edge-active-color, #0f172a);
+  stroke-width: 2.5;
+}
+
+.ngx-visual__edge--animated .ngx-visual__edge-line {
+  stroke-dasharray: 6 4;
+  animation: ngx-visual-dash 0.4s linear infinite;
+}
+
+.ngx-visual__arrow--active {
+  fill: var(--ngx-visual-edge-active-color, #0f172a);
 }
 
 .ngx-visual__arrow--selected {
@@ -120,6 +155,20 @@ ngx-visual {
   color: var(--ngx-visual-label-color, #475569);
 }
 
+.ngx-visual-node__default-container {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ngx-visual-node-border, #cbd5e1);
+  background: var(--ngx-visual-container-bg, #ffffffb3);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ngx-visual-label-color, #475569);
+}
+
+.ngx-visual-node--selected .ngx-visual-node__default-container,
 .ngx-visual-node--selected .ngx-visual-node__default {
   border-color: var(--ngx-visual-accent, #3b82f6);
   box-shadow: 0 0 0 2px var(--ngx-visual-accent-soft, #3b82f640);

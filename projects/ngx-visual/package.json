@@ -1,6 +1,6 @@
 {
   "name": "@m1z23r/ngx-visual",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A signals-first Angular infinite canvas for node-based editors - draggable nodes, ports, bezier edges, minimap, undo/redo, copy/paste and auto-layout",
   "license": "MIT",
   "author": "m1z23r",
