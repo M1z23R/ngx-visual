@@ -1,0 +1,182 @@
+ngx-blueprint {
+  display: block;
+  width: 100%;
+  height: 100%;
+  --ngx-visual-bg: var(--ngx-blueprint-bg, #f3f4f6);
+  --ngx-visual-edge-color: var(--ngx-blueprint-edge, #a3a3a3);
+  --ngx-visual-edge-hover-color: var(--ngx-blueprint-edge-hover, #525252);
+  --ngx-visual-edge-active-color: var(--ngx-blueprint-edge-active, #111827);
+  --ngx-visual-label-color: var(--ngx-blueprint-muted, #6b7280);
+}
+
+/* Borders are inset shadows so the ports sit exactly on the card's edge. */
+.ngx-blueprint__stage {
+  position: relative;
+  box-sizing: border-box;
+  width: var(--ngx-blueprint-stage-width);
+  height: var(--ngx-blueprint-stage-height);
+  border-radius: var(--ngx-blueprint-radius, 6px);
+  background: var(--ngx-blueprint-stage-bg, #fafafa);
+  box-shadow: inset 0 0 0 1px var(--ngx-blueprint-border, #d4d4d8);
+  color: var(--ngx-blueprint-text, #111827);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.ngx-blueprint__stage:hover,
+.ngx-blueprint__stage--selected {
+  background: var(--ngx-blueprint-stage-active-bg, #ffffff);
+  box-shadow: inset 0 0 0 1px var(--ngx-blueprint-border-strong, #111827);
+}
+
+.ngx-blueprint__stage[data-status='running'] {
+  background: var(--ngx-blueprint-stage-active-bg, #ffffff);
+  box-shadow:
+    inset 0 0 0 1px var(--ngx-blueprint-running, #2563eb),
+    0 0 0 3px color-mix(in srgb, var(--ngx-blueprint-running, #2563eb) 18%, transparent);
+}
+
+.ngx-blueprint__stage[data-status='done'] {
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--ngx-blueprint-done, #16a34a) 55%, transparent);
+}
+
+.ngx-blueprint__stage[data-status='failed'] {
+  box-shadow: inset 0 0 0 1px var(--ngx-blueprint-failed, #dc2626);
+}
+
+.ngx-blueprint__stage--group,
+.ngx-blueprint__stage--group:hover {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--ngx-blueprint-group-radius, 8px);
+  background: var(--ngx-blueprint-group-bg, #ffffff);
+  box-shadow: inset 0 0 0 1.5px var(--ngx-blueprint-border-strong, #111827);
+  cursor: grab;
+}
+
+.ngx-blueprint__stage--group.ngx-blueprint__stage--selected {
+  box-shadow:
+    inset 0 0 0 1.5px var(--ngx-blueprint-border-strong, #111827),
+    0 0 0 3px color-mix(in srgb, var(--ngx-blueprint-border-strong, #111827) 12%, transparent);
+}
+
+.ngx-blueprint__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--ngx-blueprint-stage-height);
+  padding: 0 14px;
+}
+
+.ngx-blueprint__name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ngx-blueprint__meta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ngx-blueprint-muted, #6b7280);
+}
+
+.ngx-blueprint__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  --tone: var(--ngx-blueprint-tone, #b45309);
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+
+[data-kind='start'] > .ngx-blueprint__row > .ngx-blueprint__icon {
+  --tone: var(--ngx-blueprint-tone, #4b5563);
+}
+
+[data-kind='end'] > .ngx-blueprint__row > .ngx-blueprint__icon {
+  --tone: var(--ngx-blueprint-tone, #15803d);
+}
+
+[data-kind='group'] > .ngx-blueprint__row > .ngx-blueprint__icon {
+  --tone: var(--ngx-blueprint-tone, #111827);
+  background: transparent;
+  font-size: 14px;
+}
+
+.ngx-blueprint__caption {
+  position: absolute;
+  left: 14px;
+  bottom: 12px;
+  font-size: 12px;
+  color: var(--ngx-blueprint-muted, #6b7280);
+}
+
+.ngx-blueprint__toggle {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ngx-blueprint-muted, #6b7280);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ngx-blueprint__toggle:hover {
+  background: color-mix(in srgb, var(--ngx-blueprint-border-strong, #111827) 8%, transparent);
+  color: var(--ngx-blueprint-text, #111827);
+}
+
+/* Ports only anchor the links; the view is read-only, so they are never shown. */
+.ngx-blueprint__port {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ngx-blueprint__port--in {
+  left: calc(50% - 1px);
+  top: -1px;
+}
+
+.ngx-blueprint__port--out {
+  left: calc(50% - 1px);
+  bottom: -1px;
+}
+
+.ngx-blueprint__port--r-in,
+.ngx-blueprint__port--l-in {
+  top: calc(var(--ngx-blueprint-stage-height) * 0.3 - 1px);
+}
+
+.ngx-blueprint__port--r-out,
+.ngx-blueprint__port--l-out {
+  top: calc(var(--ngx-blueprint-stage-height) * 0.7 - 1px);
+}
+
+.ngx-blueprint__port--r-in,
+.ngx-blueprint__port--r-out {
+  right: -1px;
+}
+
+.ngx-blueprint__port--l-in,
+.ngx-blueprint__port--l-out {
+  left: -1px;
+}

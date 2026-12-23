@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { assignLanes, polylineMidpoint, roundedPath, simplifyPolyline, stepPoints } from './routing';
+import {
+  assignLanes,
+  polylineMidpoint,
+  roundedPath,
+  simplifyPolyline,
+  stepPoints,
+} from './routing';
 import { IPoint, PortSide } from './types';
 
 const p = (x: number, y: number): IPoint => ({ x, y });
@@ -191,18 +197,39 @@ describe('assignLanes', () => {
     );
 
   it('shares a lane between edges that do not overlap', () => {
-    expect(lanes([['a', 0, 10], ['b', 20, 30]])).toEqual({ a: 0, b: 0 });
+    expect(
+      lanes([
+        ['a', 0, 10],
+        ['b', 20, 30],
+      ]),
+    ).toEqual({ a: 0, b: 0 });
   });
 
   it('puts the shorter of two nested edges on the inner lane', () => {
-    expect(lanes([['outer', 0, 100], ['inner', 40, 60]])).toEqual({ inner: 0, outer: 1 });
+    expect(
+      lanes([
+        ['outer', 0, 100],
+        ['inner', 40, 60],
+      ]),
+    ).toEqual({ inner: 0, outer: 1 });
   });
 
   it('separates edges that end on the same port', () => {
-    expect(lanes([['a', 0, 50], ['b', 50, 80], ['c', 0, 200]])).toEqual({ b: 0, a: 1, c: 2 });
+    expect(
+      lanes([
+        ['a', 0, 50],
+        ['b', 50, 80],
+        ['c', 0, 200],
+      ]),
+    ).toEqual({ b: 0, a: 1, c: 2 });
   });
 
   it('ignores edges whose channels are far apart', () => {
-    expect(lanes([['a', 0, 100, 0], ['b', 0, 90, 500]])).toEqual({ a: 0, b: 0 });
+    expect(
+      lanes([
+        ['a', 0, 100, 0],
+        ['b', 0, 90, 500],
+      ]),
+    ).toEqual({ a: 0, b: 0 });
   });
 });

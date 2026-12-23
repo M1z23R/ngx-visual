@@ -44,3 +44,16 @@ export { VisualNodeComponent } from './lib/node.component';
 export { NgxVisualComponent } from './lib/canvas.component';
 export { NgxVisualMinimapComponent } from './lib/minimap.component';
 export { NgxVisualControlsComponent } from './lib/controls.component';
+export { NgxBlueprintComponent } from './lib/blueprint/blueprint.component';
+export { BlueprintStageTemplateDirective } from './lib/blueprint/blueprint-stage-template.directive';
+export { buildBlueprintGraph, pickRoute } from './lib/blueprint/blueprint-graph';
+export type { IBlueprintGraphOptions } from './lib/blueprint/blueprint-graph';
+export type {
+  BlueprintStageKind,
+  BlueprintStageStatus,
+  BlueprintLinkRoute,
+  IBlueprintStage,
+  IBlueprintLink,
+  IBlueprintStageContext,
+  IBlueprintGraph,
+} from './lib/blueprint/blueprint.types';

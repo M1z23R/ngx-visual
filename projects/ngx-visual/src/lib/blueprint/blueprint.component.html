@@ -1,0 +1,109 @@
+<ngx-visual
+  [nodes]="graph().nodes"
+  [edges]="graph().edges"
+  [readonly]="true"
+  edgeType="step"
+  [edgeRadius]="6"
+  [edgeOffset]="18"
+  [edgeLaneGap]="12"
+  [containerPadding]="groupPadding()"
+  [highlightConnected]="highlightConnected()"
+  [showGrid]="showGrid()"
+  [showArrows]="showArrows()"
+  [fitViewOnInit]="true"
+  (selectionChange)="onSelectionChange($event)"
+>
+  <ng-template
+    [ngxNodeType]="nodeType"
+    let-node
+    let-selected="selected"
+    let-group="container"
+    let-collapsed="collapsed"
+    let-count="childCount"
+  >
+    @let s = stage(node);
+    @let open = group && !collapsed;
+    <div
+      class="ngx-blueprint__stage"
+      [class.ngx-blueprint__stage--selected]="selected"
+      [class.ngx-blueprint__stage--group]="open"
+      [attr.data-status]="s.status ?? 'idle'"
+      [attr.data-kind]="group ? 'group' : (s.kind ?? 'stage')"
+      (click)="stageClick.emit(s)"
+    >
+      <div class="ngx-blueprint__row">
+        @if (stageTemplate(); as tpl) {
+          <ng-container
+            *ngTemplateOutlet="
+              tpl.templateRef;
+              context: context(node, selected, group, collapsed, count)
+            "
+          />
+        } @else {
+          <span class="ngx-blueprint__icon" [style.--ngx-blueprint-tone]="s.color ?? null">{{
+            icon(s, group)
+          }}</span>
+          <span class="ngx-blueprint__name">{{ s.name }}</span>
+          <span class="ngx-blueprint__meta">{{ meta(s, group, count) }}</span>
+        }
+        @if (group && collapsible()) {
+          <button
+            type="button"
+            class="ngx-blueprint__toggle"
+            [attr.aria-label]="collapsed ? 'Expand ' + s.name : 'Collapse ' + s.name"
+            [attr.aria-expanded]="!collapsed"
+            (click)="$event.stopPropagation(); toggleCollapsed(s.id)"
+          >
+            {{ collapsed ? '↘' : '↗' }}
+          </button>
+        }
+      </div>
+      @if (open && s.caption) {
+        <div class="ngx-blueprint__caption">{{ s.caption }}</div>
+      }
+      <ngx-port
+        id="in"
+        type="input"
+        side="top"
+        class="ngx-blueprint__port ngx-blueprint__port--in"
+      />
+      <ngx-port
+        id="out"
+        type="output"
+        side="bottom"
+        class="ngx-blueprint__port ngx-blueprint__port--out"
+      />
+      <ngx-port
+        id="r-in"
+        type="input"
+        side="right"
+        class="ngx-blueprint__port ngx-blueprint__port--r-in"
+      />
+      <ngx-port
+        id="r-out"
+        type="output"
+        side="right"
+        class="ngx-blueprint__port ngx-blueprint__port--r-out"
+      />
+      <ngx-port
+        id="l-in"
+        type="input"
+        side="left"
+        class="ngx-blueprint__port ngx-blueprint__port--l-in"
+      />
+      <ngx-port
+        id="l-out"
+        type="output"
+        side="left"
+        class="ngx-blueprint__port ngx-blueprint__port--l-out"
+      />
+    </div>
+  </ng-template>
+
+  @if (showMinimap()) {
+    <ngx-visual-minimap />
+  }
+  @if (showControls()) {
+    <ngx-visual-controls />
+  }
+</ngx-visual>

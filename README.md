@@ -8,6 +8,7 @@ A signals-first Angular infinite canvas for building node-based editors - the ki
 - Custom node UIs via plain `ng-template` - any HTML/CSS, real inputs and buttons inside nodes
 - Input/output ports with drag-to-connect, connection validation and duplicate rejection
 - Bezier, right-angle (`step`) or straight edges with arrows, labels, hover/selected states and endpoint reconnection
+- `<ngx-blueprint>`: a ready-made read-only pipeline view from plain stages + links data
 - Container nodes: nest nodes inside a frame that wraps them, collapse it, lay it out
 - Step edges that loop back along the same side get their own lanes instead of overlapping
 - Optional highlight of the edges connected to the hovered/selected node, animated edges
@@ -154,6 +155,69 @@ Delete/Backspace, Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, Ctrl+C/X/V, Ctrl+A, Escape.
 ```
 
 `id` is the port id used in `IVisualEdge.sourcePort`/`targetPort`. `type` is `input` or `output` (only opposites connect). `side` controls the bezier exit direction and defaults to `left` for inputs and `right` for outputs. Mark elements inside a node with `data-ngx-nodrag` to make them non-draggable (form fields, buttons and links already are).
+
+## Blueprint view (`<ngx-blueprint>`)
+
+A ready-made, read-only pipeline view built on the canvas. You pass stages and links as plain data; it lays them out top to bottom, draws nested stages as collapsible groups, and routes the links.
+
+```ts
+import { IBlueprintLink, IBlueprintStage, NgxBlueprintComponent } from '@m1z23r/ngx-visual';
+
+@Component({
+  imports: [NgxBlueprintComponent],
+  template: `
+    <ngx-blueprint
+      [stages]="stages()"
+      [links]="links()"
+      [(collapsed)]="collapsed"
+      (stageClick)="open($event)"
+      style="height: 100vh"
+    />
+  `,
+})
+export class PipelineComponent {
+  stages = signal<IBlueprintStage[]>([
+    { id: 'start', name: 'Start', kind: 'start' },
+    { id: 'work', name: 'work', caption: 'Orchestrated by task-worker' },
+    { id: 'spec', name: 'spec', parentId: 'work', meta: '3 runs', status: 'done' },
+    { id: 'build', name: 'implement', parentId: 'work', meta: '4 runs', status: 'running' },
+    { id: 'review', name: 'review', parentId: 'work', meta: '0 runs' },
+    { id: 'end', name: 'End', kind: 'end' },
+  ]);
+  links = signal<IBlueprintLink[]>([
+    { source: 'start', target: 'spec' },
+    { source: 'spec', target: 'build', animated: true },
+    { source: 'build', target: 'review' },
+    { source: 'review', target: 'build', label: 'changes requested' },
+    { source: 'review', target: 'end' },
+  ]);
+  collapsed = signal<string[]>([]);
+}
+```
+
+- **Stages** (`IBlueprintStage`): `id`, `name`, optional `kind` (`start` / `end` / `stage`), `parentId` (nests it; the parent is drawn as a group), `status` (`idle` / `running` / `done` / `failed`), `meta` (text on the right), `caption` (group footer), `icon`, `color`, `data`.
+- **Links** (`IBlueprintLink`): `source`, `target`, optional `label`, `animated`, `id`, `route`. Without `route` a link runs straight down when nothing is in the way, down the left side when it skips over stages, and up the right side when it loops back. Set `route` to `flow`, `left` or `right` to override.
+- **Inputs**: `stageWidth` (260), `stageHeight` (44), `layerGap` (36), `nodeGap` (48), `groupPadding`, `collapsible`, `highlightConnected`, `showMinimap`, `showControls`, `showGrid`, `showArrows`.
+- **Outputs / model**: `stageClick`, `selectionChange` (selected stages), `[(collapsed)]` (ids of collapsed groups).
+- **Methods**: `fitView()`, `zoomIn()`, `zoomOut()`, `toggleCollapsed(id)`.
+- Update the `stages` / `links` signals to reflect live state (run counts, the running stage, the transition in progress); the layout only changes when the structure does.
+
+Custom card content, keeping the frame, ports and collapse button:
+
+```html
+<ngx-blueprint [stages]="stages()" [links]="links()">
+  <ng-template ngxBlueprintStage let-stage let-group="group" let-count="childCount">
+    <strong>{{ stage.name }}</strong>
+    <span>{{ group ? count + ' stages' : stage.meta }}</span>
+  </ng-template>
+</ngx-blueprint>
+```
+
+(import `BlueprintStageTemplateDirective` alongside the component.)
+
+Theme it with `--ngx-blueprint-bg`, `-stage-bg`, `-stage-active-bg`, `-group-bg`, `-border`, `-border-strong`, `-text`, `-muted`, `-edge`, `-edge-hover`, `-edge-active`, `-running`, `-done`, `-failed`, `-radius`, `-group-radius` (all prefixed `--ngx-blueprint`).
+
+If you need an editable version or a different card shape altogether, build it from the pieces below; `<ngx-blueprint>` is only those pieces preconfigured. `buildBlueprintGraph()` is exported if you want its layout and routing with your own templates.
 
 ## Containers (nested nodes)
 
